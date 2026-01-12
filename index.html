@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tic Tac Toe</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#60a5fa;--x:#f97316;--o:#34d399}
+    *{box-sizing:border-box;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071029 0%,#071a2a 100%);color:#e6eef8}
+    .wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:32px}
+    .card{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);padding:20px;border-radius:12px;max-width:420px;width:100%;box-shadow:0 6px 24px rgba(2,6,23,0.6)}
+    h1{margin:0 0 8px;font-size:20px}
+    .meta{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    .status{font-weight:600}
+    .board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .cell{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:8px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:44px;cursor:pointer;user-select:none;border:1px solid rgba(255,255,255,0.04);transition:transform .08s ease}
+    .cell:active{transform:scale(.98)}
+    .cell.disabled{cursor:default;opacity:.9}
+    .controls{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+    button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button.primary{background:linear-gradient(90deg,var(--accent),#7dd3fc);color:#04293a;border:none}
+    .winning{background:linear-gradient(90deg,rgba(96,165,250,0.12),transparent);box-shadow:0 6px 18px rgba(96,165,250,0.06)}
+    .small{font-size:13px;opacity:.9}
+    footer{margin-top:14px;font-size:12px;opacity:.7;text-align:center}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" role="application" aria-label="Tic Tac Toe Game">
+      <h1>Tic Tac Toe</h1>
+      <div class="meta">
+        <div class="status" id="status">Turn: X</div>
+        <div class="small">First: <select id="firstSelect"><option value="X">X</option><option value="O">O</option></select></div>
+      </div>
+
+      <div class="board" id="board" aria-live="polite">
+        <div class="cell" data-index="0" role="button" aria-label="cell 1"></div>
+        <div class="cell" data-index="1" role="button" aria-label="cell 2"></div>
+        <div class="cell" data-index="2" role="button" aria-label="cell 3"></div>
+        <div class="cell" data-index="3" role="button" aria-label="cell 4"></div>
+        <div class="cell" data-index="4" role="button" aria-label="cell 5"></div>
+        <div class="cell" data-index="5" role="button" aria-label="cell 6"></div>
+        <div class="cell" data-index="6" role="button" aria-label="cell 7"></div>
+        <div class="cell" data-index="7" role="button" aria-label="cell 8"></div>
+        <div class="cell" data-index="8" role="button" aria-label="cell 9"></div>
+      </div>
+
+      <div class="controls">
+        <button id="restart">Restart</button>
+        <div>
+          <button id="undo">Undo</button>
+          <button class="primary" id="aiBtn">Play vs AI</button>
+        </div>
+      </div>
+      <footer class="small">Click a cell to place X or O. First to align three wins.</footer>
+    </div>
+  </div>
+
+  <script>
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const restartBtn = document.getElementById('restart');
+    const undoBtn = document.getElementById('undo');
+    const aiBtn = document.getElementById('aiBtn');
+    const firstSelect = document.getElementById('firstSelect');
+
+    let board = Array(9).fill(null);
+    let turn = 'X';
+    let running = true;
+    let history = [];
+    let vsAI = false;
+
+    const wins = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    function render(){
+      boardEl.querySelectorAll('.cell').forEach((cell, i) => {
+        cell.textContent = board[i] || '';
+        cell.classList.toggle('disabled', !!board[i] || !running);
+        cell.classList.remove('winning');
+      });
+      statusEl.textContent = running ? `Turn: ${turn}` : 'Game over';
+    }
+
+    function checkWin(){
+      for(const combo of wins){
+        const [a,b,c] = combo;
+        if(board[a] && board[a] === board[b] && board[a] === board[c]){
+          return {winner: board[a], combo};
+        }
+      }
+      if(board.every(Boolean)) return {winner: null};
+      return null;
+    }
+
+    function applyMove(idx){
+      if(!running || board[idx]) return;
+      history.push(board.slice());
+      board[idx] = turn;
+      const result = checkWin();
+      if(result){
+        running = false;
+        if(result.winner){
+          statusEl.textContent = `Winner: ${result.winner}`;
+          for(const i of result.combo) boardEl.children[i].classList.add('winning');
+        } else {
+          statusEl.textContent = 'Draw';
+        }
+      } else {
+        turn = turn === 'X' ? 'O' : 'X';
+        statusEl.textContent = `Turn: ${turn}`;
+        if(vsAI && turn === 'O') setTimeout(aiMove, 200);
+      }
+      render();
+    }
+
+    function aiMove(){
+      // simple AI: win > block > center > random
+      const empty = board.map((v,i)=>v?null:i).filter(v=>v!==null);
+      if(!running) return;
+      // try win
+      for(const i of empty){
+        const copy = board.slice(); copy[i] = 'O';
+        if(checkImmediateWin(copy,'O')) return makeAi(i);
+      }
+      // try block
+      for(const i of empty){
+        const copy = board.slice(); copy[i] = 'X';
+        if(checkImmediateWin(copy,'X')) return makeAi(i);
+      }
+      // center
+      if(board[4] === null) return makeAi(4);
+      // random
+      const pick = empty[Math.floor(Math.random()*empty.length)];
+      makeAi(pick);
+    }
+
+    function checkImmediateWin(arr, player){
+      for(const combo of wins){
+        const [a,b,c]=combo;
+        if(arr[a]===player && arr[b]===player && arr[c]===player) return true;
+      }
+      return false;
+    }
+
+    function makeAi(i){
+      if(typeof i !== 'number') return;
+      board[i] = 'O';
+      history.push(board.slice());
+      const result = checkWin();
+      if(result){
+        running = false;
+        if(result.winner){
+          statusEl.textContent = `Winner: ${result.winner}`;
+          for(const idx of (result.combo||[])) boardEl.children[idx].classList.add('winning');
+        } else statusEl.textContent = 'Draw';
+      } else {
+        turn = 'X';
+        statusEl.textContent = `Turn: ${turn}`;
+      }
+      render();
+    }
+
+    boardEl.addEventListener('click', e => {
+      const cell = e.target.closest('.cell');
+      if(!cell) return;
+      const idx = Number(cell.dataset.index);
+      if(vsAI && turn === 'O') return; // wait for AI
+      applyMove(idx);
+    });
+
+    restartBtn.addEventListener('click', ()=>{
+      board = Array(9).fill(null);
+      turn = firstSelect.value || 'X';
+      running = true;
+      history = [];
+      render();
+    });
+
+    undoBtn.addEventListener('click', ()=>{
+      if(history.length===0) return;
+      board = history.pop();
+      running = true;
+      turn = board.filter(Boolean).length % 2 === 0 ? firstSelect.value || 'X' : (firstSelect.value==='X' ? 'O' : 'X');
+      render();
+    });
+
+    aiBtn.addEventListener('click', ()=>{
+      vsAI = !vsAI;
+      aiBtn.textContent = vsAI ? 'Stop AI' : 'Play vs AI';
+      if(vsAI && turn === 'O') setTimeout(aiMove, 200);
+    });
+
+    firstSelect.addEventListener('change', ()=>{
+      restartBtn.click();
+    });
+
+    // initialize
+    turn = firstSelect.value;
+    render();
+  </script>
+</body>
+</html>
